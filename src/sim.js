@@ -142,7 +142,7 @@ export function createSim(layout, options = {}) {
   const gw = Math.ceil(W / HC), gh = Math.ceil(H / HC), gn = gw * gh
   const start = new Int32Array(gn + 1), order = new Int32Array(Math.max(1, o.people))
   const count = new Uint16Array(gn)
-  const peak = new Float32Array(gn), crowdedTime = new Float32Array(gn)
+  const peak = new Float32Array(gn), crowdedTime = new Float32Array(gn), now = new Float32Array(gn)
 
   // Place people at random in start cells, not overlapping.
   const startCells = []
@@ -177,12 +177,19 @@ export function createSim(layout, options = {}) {
       placed++
     }
   }
+  // Walls, and the outside of the map except just beyond an exit.
+  function solid(nx, ny) {
+    if (nx >= 0 && ny >= 0 && nx < w && ny < h) return cells[ny * w + nx] === WALL
+    const cx = Math.min(w - 1, Math.max(0, nx)), cy = Math.min(h - 1, Math.max(0, ny))
+    return cells[cy * w + cx] !== EXIT
+  }
+
   function roomFor(px, py) {
     const cx = Math.floor(px / CELL), cy = Math.floor(py / CELL)
     for (let a = -1; a <= 1; a++)
       for (let b = -1; b <= 1; b++) {
         const nx = cx + a, ny = cy + b
-        if (nx >= 0 && ny >= 0 && nx < w && ny < h && cells[ny * w + nx] !== WALL) continue
+        if (!solid(nx, ny)) continue
         const qx = Math.max(nx * CELL, Math.min(px, (nx + 1) * CELL)), qy = Math.max(ny * CELL, Math.min(py, (ny + 1) * CELL))
         if ((qx - px) ** 2 + (qy - py) ** 2 < RADIUS * RADIUS) return false
       }
@@ -212,13 +219,13 @@ export function createSim(layout, options = {}) {
   }
   zones()
   const doorState = doorList.map((d) => ({
-    ...d, out: 0, firstOut: -1, lastOut: -1, jamAt: -1, peakQueue: 0, run: 0, queue: 0, density: 0, cells: undefined,
+    ...d, out: 0, firstOut: -1, lastOut: -1, jamAt: -1, peakQueue: 0, run: 0, jammedFor: 0, queue: 0, density: 0, cells: undefined,
   }))
   const samples = [] // every second: [t, out, ...out per door]
 
   const sim = {
     layout, options: o, W, H, N, placed, noWay, x, y, vx, vy, state, leftAt, leftBy, doors: doorState,
-    t: 0, steps: 0, out: 0, done: placed === 0, grid: { gw, gh, size: HC, count, peak, crowdedTime }, samples,
+    t: 0, steps: 0, out: 0, done: placed === 0, grid: { gw, gh, size: HC, count, peak, crowdedTime, now }, doorId, samples,
     field: () => field, step, run, report,
   }
 
@@ -237,6 +244,16 @@ export function createSim(layout, options = {}) {
       const g = Math.min(gh - 1, Math.max(0, Math.floor(y[i] / HC))) * gw + Math.min(gw - 1, Math.max(0, Math.floor(x[i] / HC)))
       order[fill[g]++] = i
     }
+  }
+
+  function measure() {
+    for (let gy = 0, g = 0; gy < gh; gy++)
+      for (let gx = 0; gx < gw; gx++, g++) {
+        const rho = localDensity(gx, gy)
+        now[g] = rho
+        if (rho > peak[g]) peak[g] = rho
+        if (rho >= o.jamDensity && sim.t > 0) crowdedTime[g] += DT
+      }
   }
 
   function localDensity(gx, gy) {
@@ -259,7 +276,7 @@ export function createSim(layout, options = {}) {
     for (let b = -1; b <= 1; b++)
       for (let a = -1; a <= 1; a++) {
         const nx = cx + a, ny = cy + b
-        if (nx >= 0 && ny >= 0 && nx < w && ny < h && cells[ny * w + nx] !== WALL) continue
+        if (!solid(nx, ny)) continue
         const qx = Math.max(nx * CELL, Math.min(px, (nx + 1) * CELL)), qy = Math.max(ny * CELL, Math.min(py, (ny + 1) * CELL))
         const ex = px - qx, ey = py - qy, d = Math.sqrt(ex * ex + ey * ey)
         if (d >= RADIUS) continue
@@ -329,7 +346,7 @@ export function createSim(layout, options = {}) {
         for (let b = -2; b <= 2; b++)
           for (let a = -2; a <= 2; a++) {
             const nx = cx + a, ny = cy + b
-            if (nx >= 0 && ny >= 0 && nx < w && ny < h && cells[ny * w + nx] !== WALL) continue
+            if (!solid(nx, ny)) continue
             const qx = Math.max(nx * CELL, Math.min(px, (nx + 1) * CELL)), qy = Math.max(ny * CELL, Math.min(py, (ny + 1) * CELL))
             const ux = px - qx, uy = py - qy, d = Math.sqrt(ux * ux + uy * uy)
             if (d > 1e-6 && d < best) { best = d; bx = px - qx; by = py - qy }
@@ -410,17 +427,13 @@ export function createSim(layout, options = {}) {
       if (e >= 0 && field.dist[c] <= o.jamReach) doorState[e].queue++
     }
     bin()
-    for (let g = 0; g < gn; g++) {
-      if (!count[g]) continue
-      const rho = localDensity(g % gw, Math.floor(g / gw))
-      if (rho > peak[g]) peak[g] = rho
-      if (rho >= o.jamDensity) crowdedTime[g] += dt
-    }
+    measure()
     for (const d of doorState) {
       d.density = zoneArea[d.id] > 0 ? d.queue / zoneArea[d.id] : 0
       if (d.density > d.peakQueue) d.peakQueue = d.density
       if (d.density >= o.jamDensity) {
         d.run += dt
+        d.jammedFor += dt
         if (d.jamAt < 0 && d.run >= o.jamSeconds - 1e-9) d.jamAt = sim.t - d.run + dt
       } else d.run = 0
     }
@@ -466,17 +479,20 @@ export function createSim(layout, options = {}) {
     const jams = doorState.filter((d) => d.jamAt >= 0).sort((a, b) => a.jamAt - b.jamAt)
     return {
       name: layout.name, asked: N, placed, noWay, out: sim.out, time: Math.round(sim.t * 10) / 10, done: sim.done,
-      allOut: sim.out >= placed - noWay && placed > 0,
+      allOut: sim.out >= placed - noWay && placed > 0, stuck: sim.done ? placed - noWay - sim.out : 0,
       t50: timeFor(0.5), t95: timeFor(0.95), t100: timeFor(1),
       firstJam: jams.length ? { door: jams[0].name, at: Math.round(jams[0].jamAt * 10) / 10 } : null,
+      longestJam: jams.length ? (([d]) => ({ door: d.name, seconds: Math.round(d.jammedFor) }))([...jams].sort((a, b) => b.jammedFor - a.jammedFor)) : null,
       doors: doorState.map((d) => ({
         name: d.name, width: d.width, out: d.out, lastOut: d.lastOut < 0 ? null : Math.round(d.lastOut * 10) / 10,
-        jamAt: d.jamAt < 0 ? null : Math.round(d.jamAt * 10) / 10, peakDensity: Math.round(d.peakQueue * 100) / 100,
+        jamAt: d.jamAt < 0 ? null : Math.round(d.jamAt * 10) / 10, jammedFor: Math.round(d.jammedFor), peakDensity: Math.round(d.peakQueue * 100) / 100,
         flow: d.out > 1 && d.lastOut > d.firstOut ? Math.round(((d.out - 1) / (d.lastOut - d.firstOut)) * 100) / 100 : null,
       })),
       peakDensity: Math.round(Math.max(0, ...peak) * 100) / 100,
     }
   }
 
+  bin()
+  measure()
   return sim
 }
