@@ -73,7 +73,7 @@ export async function main(argv, io) {
   const o = args(argv)
   const [cmd, ...rest] = o._
   try {
-    if (!cmd || o.h || o.help) { io.out(HELP); return cmd ? 0 : 1 }
+    if (!cmd || o.h || o.help) { io.out(HELP); return o.h || o.help ? 0 : 1 }
     if (cmd === 'presets') {
       for (const [k, p] of Object.entries(PRESETS)) io.out(`${k.padEnd(12)} ${p.title.en}`)
       return 0

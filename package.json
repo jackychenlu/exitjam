@@ -9,7 +9,10 @@
     "test": "test"
   },
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test \"test/*.test.js\"",
+    "build": "node build.mjs",
+    "dev": "node build.mjs --serve",
+    "check": "node bin/exitjam.js check"
   },
   "keywords": [],
   "author": "",

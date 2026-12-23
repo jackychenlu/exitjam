@@ -1,0 +1,20 @@
+name: Small shop
+people: 60
+// One square is 0.25 m. # wall, E exit, o where people start, . empty floor.
+########################################################
+#oooooooooooooooooooo#....##############################
+#oooooooooooooooooooo#....#............................#
+#oooooooooooooooooooo#....#............................#
+#oooooooooooooooooooo#....#............................#
+#oooooooooooooooooooo..................................E
+#oooooooooooooooooooo..................................E
+#oooooooooooooooooooo..................................E
+#oooooooooooooooooooo..................................E
+#oooooooooooooooooooo#....#............................#
+#oooooooooooooooooooo#....#............................#
+#oooooooooooooooooooo#....#............................#
+#oooooooooooooooooooo#....##############################
+#oooooooooooooooooooo#....#
+#oooooooooooooooooooo#....#
+#oooooooooooooooooooo#....#
+######################EEEE#
