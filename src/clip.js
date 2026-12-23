@@ -31,11 +31,13 @@ export class Recorder {
     this.gif.add(img.px, delay)
   }
 
+  // The clip so far, ending on the latest picture and then the worst crowding.
+  // Recording can go on afterwards.
   finish() {
-    if (!this.gif) this.capture()
-    this.add(frame(this.panels, { ...this.opts, what: 'live' }), 150)
-    this.add(frame(this.panels, { ...this.opts, what: 'peak' }), 400)
-    return this.gif.finish()
+    const live = frame(this.panels, { ...this.opts, what: 'live' })
+    if (!this.gif) this.gif = new GifWriter(live.w, live.h, PALETTE)
+    const peak = frame(this.panels, { ...this.opts, what: 'peak' })
+    return this.gif.bytes([this.gif.encode(live.px, 150), this.gif.encode(peak.px, 400)])
   }
 }
 

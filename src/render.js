@@ -2,7 +2,7 @@
 // The page copies these pictures to the screen and the clip writer puts them in a GIF,
 // so what you see and what you export are the same pixels.
 
-import { CELL, EXIT, START, WALL } from './layout.js'
+import { CELL, EXIT, START, WALL, doors } from './layout.js'
 import { RADIUS } from './sim.js'
 import { drawText, hasGlyphs, textWidth } from './font.js'
 
@@ -93,6 +93,23 @@ export function paint(img, layout, sim, { ox = 0, oy = 0, ppm = 4, what = 'live'
           img.px[at] = img.px[at] >= 14 && img.px[at] <= 15 ? 17 : C.person
         }
     }
+  }
+  // Door numbers, just inside each door, so the results table can be matched to the plan.
+  const list = sim ? sim.doors : doors(layout).list
+  const scale = ppm >= 6 ? 2 : 1
+  for (const d of list) {
+    const label = d.name, tw = textWidth(label, scale) + 2 * scale, th = 9 * scale
+    let cx = d.x * ppm, cy = d.y * ppm
+    const W = pw, H = ph, m = 4 * scale
+    if (cx < m * 2) cx += th * 1.6; else if (cx > W - m * 2) cx -= th * 1.6
+    if (cy < m * 2) cy += th * 1.6; else if (cy > H - m * 2) cy -= th * 1.6
+    const x0 = Math.round(Math.min(W - tw, Math.max(0, cx - tw / 2))), y0 = Math.round(Math.min(H - th, Math.max(0, cy - th / 2)))
+    for (let b = 0; b < th; b++)
+      for (let a = 0; a < tw; a++) {
+        const px = ox + x0 + a, py = oy + y0 + b
+        if (px >= 0 && py >= 0 && px < img.w && py < img.h) img.px[py * img.w + px] = C.page
+      }
+    drawText(img, label, ox + x0 + 2 * scale, oy + y0 + scale, C.text, scale)
   }
   return { w: pw, h: ph }
 }

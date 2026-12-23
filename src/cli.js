@@ -25,7 +25,7 @@ Options:
   --avoid-queues    people switch to a less crowded door (default: nearest door)
   --jam N           people per square metre that counts as jammed (default 3)
   --every S         clip: simulated seconds between frames (default 2)
-  --ppm N           clip: pixels per metre (default 2)
+  --ppm N           clip: pixels per metre (default 3)
   --json            print the result as JSON`
 
 function args(list) {
@@ -102,7 +102,7 @@ export async function main(argv, io) {
         const layout = venue(n)
         return { layout, sim: createSim(layout, simOptions(o)), label: String.fromCharCode(65 + i) }
       })
-      const bytes = recordAll(panels, { every: Number(o.every ?? 2), ppm: Number(o.ppm ?? 2) })
+      const bytes = recordAll(panels, { every: Number(o.every ?? 2), ppm: Number(o.ppm ?? 3) })
       writeFileSync(o.o, bytes)
       io.out(`${o.o}: ${Math.round(bytes.length / 1024)} KB`)
       return 0

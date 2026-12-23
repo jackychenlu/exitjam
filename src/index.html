@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>exitjam</title>
+<style>
+  :root { --ink: #222; --quiet: #666; --line: #d8d2c4; --paper: #fbfaf6; --accent: #1d3557; --warn: #8a1c1c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", "Noto Sans TC", sans-serif; color: var(--ink); background: var(--paper); }
+  header, main, footer { max-width: 1320px; margin: 0 auto; padding: 0 16px; }
+  header { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; padding-top: 14px; }
+  h1 { margin: 0; font-size: 24px; letter-spacing: -0.5px; }
+  #intro { margin: 0; color: var(--quiet); flex: 1 1 400px; }
+  button, select, input { font: inherit; }
+  button { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 5px 11px; cursor: pointer; color: var(--ink); }
+  button:hover:not(:disabled) { border-color: #999; }
+  button:disabled { color: #aaa; cursor: default; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button[aria-pressed="true"] { background: #e8eef6; border-color: var(--accent); }
+  #warn { margin: 10px 0; padding: 8px 12px; border-left: 4px solid var(--warn); background: #fbeeee; color: var(--warn); font-weight: 600; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .bar label { display: inline-flex; gap: 6px; align-items: center; }
+  .bar input[type=number] { width: 84px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 5px; }
+  .group { display: inline-flex; gap: 4px; align-items: center; }
+  #sides { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; padding-top: 12px; }
+  @media (max-width: 900px) { #sides { grid-template-columns: 1fr; } }
+  .side h2 { margin: 0 0 6px; font-size: 17px; display: flex; gap: 8px; align-items: center; }
+  .side h2 input { flex: 1; font-weight: 600; border: 1px solid transparent; background: transparent; padding: 2px 4px; border-radius: 4px; }
+  .side h2 input:hover, .side h2 input:focus { border-color: var(--line); background: #fff; }
+  .tools { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-bottom: 6px; font-size: 14px; }
+  canvas { width: 100%; height: auto; image-rendering: pixelated; border: 1px solid var(--line); background: #fff; touch-action: none; display: block; }
+  canvas.editing { cursor: crosshair; }
+  .status { min-height: 1.4em; color: var(--quiet); margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+  .summary p { margin: 3px 0; }
+  .summary .note { color: var(--warn); }
+  table { border-collapse: collapse; margin-top: 4px; font-variant-numeric: tabular-nums; font-size: 14px; }
+  th, td { padding: 2px 10px 2px 0; text-align: left; }
+  th { color: var(--quiet); font-weight: 500; }
+  #compare { font-weight: 600; min-height: 1.4em; margin: 10px 0 0; }
+  #legend { display: flex; gap: 2px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--quiet); margin: 12px 0 4px; }
+  #legend span.sw { display: inline-block; width: 30px; height: 12px; }
+  #legend .lab { margin-right: 10px; }
+  footer { color: var(--quiet); font-size: 13px; padding: 14px 16px 30px; }
+  .hint { color: var(--quiet); font-size: 13px; margin: 0 0 4px; }
+  .file { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">exitjam</h1>
+  <p id="intro"></p>
+  <button id="lang"></button>
+</header>
+<main>
+  <div id="warn" role="note"></div>
+  <div class="bar">
+    <button id="run" class="primary"></button>
+    <button id="reset"></button>
+    <span class="group"><span id="speedLabel"></span>
+      <button data-speed="1">1×</button><button data-speed="5">5×</button><button data-speed="20">20×</button><button data-speed="0" id="speedMax"></button>
+    </span>
+    <span class="group"><span id="viewLabel"></span><button data-view="live" id="viewLive"></button><button data-view="peak" id="viewPeak"></button></span>
+    <button id="clip"></button>
+    <button id="link"></button>
+  </div>
+  <div class="bar">
+    <label><span id="peopleLabel"></span> <input id="people" type="number" min="0" max="50000" step="100" value="10000"></label>
+    <label><span id="seedLabel"></span> <input id="seed" type="number" min="1" max="999999" step="1" value="1"></label>
+    <label><span id="jamLabel"></span> <input id="jam" type="number" min="0.5" max="7" step="0.5" value="3"></label>
+    <label><input id="avoid" type="checkbox"> <span id="avoidLabel"></span></label>
+  </div>
+  <p id="compare" aria-live="polite"></p>
+  <div id="sides"></div>
+  <div id="legend"></div>
+</main>
+<footer><p id="about"></p><p>MIT License</p></footer>
+<template id="side">
+  <section class="side">
+    <h2><span class="letter"></span><input class="name" maxlength="60"></h2>
+    <div class="tools">
+      <label><span class="presetLabel"></span> <select class="preset"></select></label>
+      <span class="group"><span class="toolsLabel"></span>
+        <button data-tool="1" class="t-wall"></button><button data-tool="2" class="t-door"></button><button data-tool="3" class="t-crowd"></button><button data-tool="0" class="t-floor"></button>
+      </span>
+      <label><span class="sizeLabel"></span> <select class="size"><option value="1">0.25 m</option><option value="2">0.5 m</option><option value="4" selected>1 m</option><option value="8">2 m</option><option value="16">4 m</option></select></label>
+      <button class="copy"></button><button class="clear"></button><button class="save"></button><button class="open"></button><input class="file" type="file" accept=".txt,text/plain">
+    </div>
+    <p class="hint"></p>
+    <canvas></canvas>
+    <p class="status" aria-live="polite"></p>
+    <div class="summary"></div>
+  </section>
+</template>
+<!-- script -->
+</body>
+</html>

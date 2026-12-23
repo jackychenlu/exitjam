@@ -28,22 +28,32 @@ export class GifWriter {
   }
 
   // px: indexes into the palette, w*h of them. delay in hundredths of a second.
-  add(px, delay = 10) {
+  encode(px, delay = 10) {
     const { w, h } = this
     if (px.length !== w * h) throw new Error('Frame size does not match')
-    this.push([0x21, 0xf9, 4, 0, delay & 255, (delay >> 8) & 255, 0, 0])
-    this.push([0x2c, 0, 0, 0, 0, w & 255, w >> 8, h & 255, h >> 8, 0])
-    this.push([this.bits])
-    this.push(lzw(px, this.bits))
+    return Uint8Array.from([
+      0x21, 0xf9, 4, 0, delay & 255, (delay >> 8) & 255, 0, 0,
+      0x2c, 0, 0, 0, 0, w & 255, w >> 8, h & 255, h >> 8, 0,
+      this.bits, ...lzw(px, this.bits),
+    ])
+  }
+
+  add(px, delay = 10) {
+    this.push(this.encode(px, delay))
     this.frames++
   }
 
-  finish() {
-    this.push([0x3b])
-    const out = new Uint8Array(this.size)
+  // The whole file so far, plus any extra encoded frames, without changing this writer.
+  bytes(extra = []) {
+    const parts = [...this.chunks, ...extra, Uint8Array.of(0x3b)]
+    const out = new Uint8Array(parts.reduce((a, c) => a + c.length, 0))
     let o = 0
-    for (const c of this.chunks) { out.set(c, o); o += c.length }
+    for (const c of parts) { out.set(c, o); o += c.length }
     return out
+  }
+
+  finish() {
+    return this.bytes()
   }
 }
 
