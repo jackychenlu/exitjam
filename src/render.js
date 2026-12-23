@@ -24,7 +24,6 @@ export const PALETTE = [
   [184, 29, 58], //   14 4 - 5
   [122, 15, 69], //   15 5 and more
   [138, 138, 138], // 16 quiet text
-  [255, 255, 255], // 17 person drawn over the dark end of the heat map
 ]
 export const HEAT_STEPS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 5]
 export const C = { page: 0, floor: 1, start: 2, wall: 3, exit: 4, jam: 5, person: 6, text: 7, quiet: 16 }
@@ -51,7 +50,12 @@ export function paint(img, layout, sim, { ox = 0, oy = 0, ppm = 4, what = 'live'
     col[i] = Math.min(layout.w - 1, Math.floor(m / CELL))
     if (sim) gcol[i] = Math.min(sim.grid.gw - 1, Math.floor(m / sim.grid.size))
   }
-  const heat = sim && what !== 'plan' ? (what === 'peak' ? sim.grid.peak : sim.grid.now) : null
+  // Keep the outer wall visible even when a pixel is wider than a square.
+  col[0] = 0
+  col[pw - 1] = layout.w - 1
+  // Live: the floor stays plain and each person takes the colour of the crowding around them.
+  const heat = sim && what === 'peak' ? sim.grid.peak : null
+  const now = sim ? sim.grid.now : null
   const jammed = new Set()
   if (sim && what === 'live') for (const d of sim.doors) if (d.run > 0) jammed.add(d.id)
   const doorOf = sim ? sim.doorId : null
@@ -59,7 +63,7 @@ export function paint(img, layout, sim, { ox = 0, oy = 0, ppm = 4, what = 'live'
     const y = oy + j
     if (y < 0 || y >= img.h) continue
     const m = (j + 0.5) / ppm
-    const row = Math.min(layout.h - 1, Math.floor(m / CELL)) * layout.w
+    const row = (j === 0 ? 0 : j === ph - 1 ? layout.h - 1 : Math.min(layout.h - 1, Math.floor(m / CELL))) * layout.w
     const grow = sim ? Math.min(sim.grid.gh - 1, Math.floor(m / sim.grid.size)) * sim.grid.gw : 0
     for (let i = 0; i < pw; i++) {
       const x = ox + i
@@ -83,6 +87,8 @@ export function paint(img, layout, sim, { ox = 0, oy = 0, ppm = 4, what = 'live'
     for (let n = 0; n < sim.N; n++) {
       if (sim.state[n] > 1) continue
       const cx = sim.x[n] * ppm, cy = sim.y[n] * ppm
+      const g = Math.min(sim.grid.gh - 1, Math.floor(sim.y[n] / sim.grid.size)) * sim.grid.gw + Math.min(sim.grid.gw - 1, Math.floor(sim.x[n] / sim.grid.size))
+      const hk = heatIndex(now[g]), k = hk >= 0 ? hk : C.person
       for (let b = -ri; b <= ri; b++)
         for (let a = -ri; a <= ri; a++) {
           const px = Math.floor(cx + a), py = Math.floor(cy + b)
@@ -90,7 +96,7 @@ export function paint(img, layout, sim, { ox = 0, oy = 0, ppm = 4, what = 'live'
           if (r > 0.75 && dx * dx + dy * dy > r2) continue
           if (px < 0 || py < 0 || px >= pw || py >= ph) continue
           const at = (oy + py) * img.w + ox + px
-          img.px[at] = img.px[at] >= 14 && img.px[at] <= 15 ? 17 : C.person
+          img.px[at] = k
         }
     }
   }

@@ -136,6 +136,7 @@ export function createSim(layout, options = {}) {
   const random = rng(o.seed)
   const { id: doorId, list: doorList } = findDoors(layout)
   let field = distanceMap(layout, doorId)
+  const fixed = field // where the queue zones are; does not change when people re-route
   let dir = directions(layout, field.dist)
 
   // Crowding grid.
@@ -215,7 +216,7 @@ export function createSim(layout, options = {}) {
   const zoneArea = new Float64Array(doorList.length)
   function zones() {
     zoneArea.fill(0)
-    for (let i = 0; i < cells.length; i++) if (field.near[i] >= 0 && field.dist[i] <= o.jamReach && cells[i] !== EXIT) zoneArea[field.near[i]] += CELL * CELL
+    for (let i = 0; i < cells.length; i++) if (fixed.near[i] >= 0 && fixed.dist[i] <= o.jamReach && cells[i] !== EXIT) zoneArea[fixed.near[i]] += CELL * CELL
   }
   zones()
   const doorState = doorList.map((d) => ({
@@ -423,8 +424,8 @@ export function createSim(layout, options = {}) {
         d.lastOut = sim.t
         continue
       }
-      const e = field.near[c]
-      if (e >= 0 && field.dist[c] <= o.jamReach) doorState[e].queue++
+      const e = fixed.near[c]
+      if (e >= 0 && fixed.dist[c] <= o.jamReach) doorState[e].queue++
     }
     bin()
     measure()
