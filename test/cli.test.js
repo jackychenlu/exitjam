@@ -14,7 +14,7 @@ async function run(...argv) {
 test('help and presets', async () => {
   const h = await run('--help')
   assert.equal(h.code, 0)
-  assert.match(h.out, /Illustrative only/)
+  assert.match(h.out, /illustrative only/)
   const p = await run('presets')
   assert.match(p.out, /hall4\s+Hall, 4 doors/)
 })
