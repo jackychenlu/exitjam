@@ -13,6 +13,9 @@ Draw a venue, send in ten thousand people, and see which door jams first. Draw a
 Download [`exitjam.html`](exitjam.html) and open it in a browser. There is nothing to install and nothing is sent anywhere.
 
 1. Each side starts with a plan. Pick another under **Load**, or draw: choose **Wall**, **Exit**, **Where people stand** or **Empty floor** and drag on the plan. One square is 0.25 m. Exits snap to the outside wall.
+   - **Shape** switches between freehand, straight lines and boxes. **Undo** and Ctrl+Z take back up to 60 steps.
+   - **New empty plan** starts over in the size you type, up to 200 m.
+   - **Trace a floor plan** puts a picture of yours under the grid to draw over. Crop it to the building and type its real width first. The picture stays on your computer: links, files and clips leave it out.
 2. Set how many people go on each side. 10,000 is the default.
 3. Press **Start**. People take the colour of the crowding around them, from pale yellow at 1 per square metre to dark purple above 5.
 4. When both are out, the page shows where it was worst at any moment, which door jammed first, which stayed jammed longest, and which plan emptied sooner.
@@ -67,7 +70,7 @@ On the computer used for these notes, one venue with 10,000 people ran 5 times f
 
 ```sh
 npm install
-npm test          # 39 tests
+npm test          # 41 tests
 npm run build     # writes exitjam.html
 npm run dev       # the page at http://localhost:8080
 npm run check     # the comparisons above, about 2 minutes
