@@ -115,9 +115,13 @@ function remember(side, layout = clone(side.layout)) {
 
 function travel(side, from, to) {
   if (side.sim || side.drawing || !from.length) return
-  to.push(clone(side.layout))
+  const next = from.pop()
+  // A stroke on the plan has nothing to do with its name, so the name stays as it is now.
+  const stroke = next.name === null
+  to.push({ ...clone(side.layout), ...(stroke && { name: null }) })
   lastSide = side
-  setLayout(side, from.pop(), false)
+  untrace(side, false)
+  setLayout(side, stroke ? { ...next, name: side.layout.name } : next, false)
 }
 const undo = (side) => travel(side, side.past, side.future)
 const redo = (side) => travel(side, side.future, side.past)
@@ -139,8 +143,10 @@ function empty(w, h, name) {
 function trace(side, file) {
   const img = side.el.querySelector('.trace')
   untrace(side)
-  const url = URL.createObjectURL(file)
+  const url = side.loading = URL.createObjectURL(file)
   img.onload = () => {
+    if (side.loading !== url) return // the plan changed while the picture was loading
+    side.loading = null
     const w = cellsOf(side.el.querySelector('.width'))
     const h = Math.min(MAX_SIDE, Math.max(4, Math.round((w * img.naturalHeight) / img.naturalWidth)))
     img.hidden = false
@@ -148,11 +154,14 @@ function trace(side, file) {
     setLayout(side, empty(w, h, file.name.replace(/\.[^.]+$/, '')))
     side.el.querySelector('.status').textContent = T().traceHint(metres(w), metres(h))
   }
-  img.onerror = () => { URL.revokeObjectURL(url); side.el.querySelector('.status').textContent = T().pictureBad }
+  img.onerror = () => { if (side.loading !== url) return; side.loading = null; URL.revokeObjectURL(url); side.el.querySelector('.status').textContent = T().pictureBad }
   img.src = url
 }
 
-function untrace(side) {
+// Also calls off a picture that is still loading. put is false to leave one that is already there.
+function untrace(side, put = true) {
+  if (side.loading) { URL.revokeObjectURL(side.loading); side.loading = null }
+  if (!put) return
   if (!side.tracing) return
   URL.revokeObjectURL(side.tracing)
   side.tracing = null
@@ -168,7 +177,7 @@ function cellAt(side, e) {
 
 function buildSide(i, layout) {
   const el = $('side').content.firstElementChild.cloneNode(true)
-  const side = { i, el, layout, sim: null, canvas: el.querySelector('canvas'), tool: WALL, size: 4, shape: 'free', drawing: null, past: [], future: [], tracing: null }
+  const side = { i, el, layout, sim: null, canvas: el.querySelector('canvas'), tool: WALL, size: 4, shape: 'free', drawing: null, past: [], future: [], tracing: null, loading: null }
   el.querySelector('.letter').textContent = LETTERS[i]
   el.querySelector('.name').value = layout.name ?? ''
   el.querySelector('.name').oninput = (e) => { side.layout.name = e.target.value; writeHash() }
@@ -187,6 +196,7 @@ function buildSide(i, layout) {
     setLayout(other, clone(side.layout))
   }
   el.querySelector('.clear').onclick = () => {
+    untrace(side, false)
     setLayout(side, empty(side.layout.w, side.layout.h, side.layout.name))
   }
   showSize(side)
@@ -226,6 +236,7 @@ function buildSide(i, layout) {
   const c = side.canvas
   c.addEventListener('pointerdown', (e) => {
     if (side.sim) { side.el.querySelector('.status').textContent = T().lockedHint; return }
+    untrace(side, false)
     side.drawing = cellAt(side, e)
     side.first = side.drawing
     side.before = clone(side.layout)
@@ -246,7 +257,7 @@ function buildSide(i, layout) {
   const end = () => {
     if (!side.drawing) return
     side.drawing = null
-    remember(side, side.before)
+    remember(side, { ...side.before, name: null })
     writeHash()
     showButtons()
   }
