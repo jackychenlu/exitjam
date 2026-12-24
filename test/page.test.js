@@ -22,6 +22,7 @@ function open({ hash = '', language = 'zh-TW' } = {}) {
       w.PointerEvent ??= class extends w.MouseEvent { constructor(t, o = {}) { super(t, o); this.pointerId = o.pointerId ?? 1 } }
       w.URL.createObjectURL = (b) => { downloads.push(b); return 'blob:x' }
       w.URL.revokeObjectURL = () => {}
+      w.Element.prototype.setPointerCapture = () => {} // jsdom knows no active pointer and would throw
       w.HTMLAnchorElement.prototype.click = function () { downloads.at(-1).name = this.download }
       w.HTMLCanvasElement.prototype.getContext = function () {
         const c = this
@@ -139,6 +140,78 @@ test('copy A to B, and editing is locked while running', () => {
   A.canvas.dispatchEvent(new p.w.PointerEvent('pointerdown', { clientX: 50, clientY: 50, bubbles: true }))
   assert.deepEqual(A.layout.cells, cells)
   assert.match(A.el.querySelector('.status').textContent, /Start over/)
+})
+
+const drag = (p, side, ...points) => {
+  const c = side.canvas
+  const [w, h] = [side.layout.w, side.layout.h]
+  points.forEach(([x, y], i) => {
+    const at = { clientX: ((x + 0.5) / w) * c.width, clientY: ((y + 0.5) / h) * c.height, bubbles: true }
+    c.dispatchEvent(new p.w.PointerEvent(i ? 'pointermove' : 'pointerdown', at))
+    if (i === points.length - 1) c.dispatchEvent(new p.w.PointerEvent('pointerup', at))
+  })
+}
+const choose = (p, el, value) => { el.value = value; el.dispatchEvent(new p.w.Event('change')) }
+
+test('a new plan of any size, drawn with boxes and lines, then undone and redone', () => {
+  const p = open({ language: 'en' })
+  const side = p.w.__exitjam.sides[0]
+  const el = (c) => side.el.querySelector(c)
+  const old = [...side.layout.cells]
+  assert.equal(el('.undo').disabled, true)
+  el('.width').value = '10'
+  el('.height').value = '7.5'
+  el('.new').click()
+  assert.deepEqual([side.layout.w, side.layout.h], [40, 30])
+  const cell = (x, y) => side.layout.cells[y * 40 + x]
+
+  choose(p, el('.size'), '1')
+  choose(p, el('.shape'), 'box')
+  drag(p, side, [5, 5], [30, 25], [15, 12]) // changed their mind on the way
+  assert.deepEqual([cell(5, 5), cell(15, 12), cell(10, 12), cell(10, 8), cell(30, 25)], [1, 1, 1, 0, 0])
+  el('.t-crowd').click()
+  drag(p, side, [6, 6], [14, 11])
+  assert.equal(side.layout.cells.filter((c) => c === 3).length, 9 * 6)
+  el('.t-wall').click()
+  choose(p, el('.shape'), 'line')
+  drag(p, side, [20, 20], [35, 21])
+  assert.deepEqual([cell(20, 20), cell(35, 20), cell(35, 21)], [1, 1, 0], 'nearly level is level')
+
+  const done = [...side.layout.cells]
+  p.d.body.dispatchEvent(new p.w.KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }))
+  assert.equal(cell(35, 20), 0)
+  assert.equal(cell(14, 11), 3)
+  el('.undo').click(); el('.undo').click(); el('.undo').click()
+  assert.deepEqual([...side.layout.cells], old, 'back to the first plan, size and all')
+  assert.equal(el('.width').value, String(side.layout.w / 4))
+  assert.equal(el('.undo').disabled, true)
+  for (let i = 0; i < 4; i++) el('.redo').click()
+  assert.deepEqual([...side.layout.cells], done)
+  assert.equal(el('.redo').disabled, true)
+  assert.deepEqual([...decode(new URLSearchParams(p.w.location.hash.slice(1)).get('a')).cells], done)
+  assert.deepEqual(p.errors, [])
+})
+
+test('a floor plan picture sets the size of the venue and stays out of the link', () => {
+  const p = open({ language: 'en' })
+  const side = p.w.__exitjam.sides[1]
+  const el = (c) => side.el.querySelector(c)
+  const img = el('.trace')
+  assert.equal(img.hidden, true)
+  el('.width').value = '50'
+  Object.defineProperties(img, { naturalWidth: { value: 1000 }, naturalHeight: { value: 600 } })
+  Object.defineProperty(el('.picture'), 'files', { value: [new p.w.File(['x'], 'my hall.png')] })
+  el('.picture').dispatchEvent(new p.w.Event('change'))
+  img.dispatchEvent(new p.w.Event('load'))
+  assert.equal(img.hidden, false)
+  assert.deepEqual([side.layout.w, side.layout.h, side.layout.name], [200, 120, 'my hall'])
+  assert.match(el('.status').textContent, /50 × 30 m/)
+  assert.ok(side.canvas.classList.contains('over'))
+  assert.doesNotMatch(p.w.location.hash, /blob/)
+  el('.tracer').click()
+  assert.equal(img.hidden, true)
+  assert.equal(side.layout.w, 200, 'what was drawn stays')
+  assert.deepEqual(p.errors, [])
 })
 
 test('too many people for the start area is reported', () => {

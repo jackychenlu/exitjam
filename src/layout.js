@@ -108,6 +108,22 @@ export function line(l, x0, y0, x1, y1, code, size = 1) {
   }
 }
 
+// A box drawn as walls: the line runs inside the two corners, so the box is as big as it was drawn.
+export function frame(l, x0, y0, x1, y1, code, size = 1) {
+  const [a, b, c, d] = [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)]
+  const n = size - 1
+  rect(l, a, b, c, Math.min(d, b + n), code); rect(l, a, Math.max(b, d - n), c, d, code)
+  rect(l, a, b, Math.min(c, a + n), d, code); rect(l, Math.max(a, c - n), b, c, d, code)
+}
+
+// Hands are not steady: a line that is nearly level or upright becomes exactly that.
+export function straighten(x0, y0, x1, y1) {
+  const dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0)
+  if (dy <= dx * 0.15) return [x1, y0]
+  if (dx <= dy * 0.15) return [x0, y1]
+  return [x1, y1]
+}
+
 export function border(l) {
   rect(l, 0, 0, l.w - 1, 0, WALL); rect(l, 0, l.h - 1, l.w - 1, l.h - 1, WALL)
   rect(l, 0, 0, 0, l.h - 1, WALL); rect(l, l.w - 1, 0, l.w - 1, l.h - 1, WALL)

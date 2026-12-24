@@ -1,5 +1,5 @@
 // The web page: two plans side by side, drawn with the mouse, run with the same crowd.
-import { CELL, EXIT, WALL, blank, border, clone, decode, encode, line, parse, toText } from './layout.js'
+import { CELL, EXIT, MAX_SIDE, WALL, blank, border, clone, decode, encode, frame as outline, line, parse, rect, straighten, toText } from './layout.js'
 import { PRESETS } from './presets.js'
 import { createSim } from './sim.js'
 import { HEAT_STEPS, PALETTE, clock, image, paint } from './render.js'
@@ -93,10 +93,70 @@ function changed(side) {
   showAll()
 }
 
-function setLayout(side, layout) {
+// Shows another plan on this side. keep is false when the plan comes from the undo list itself.
+function setLayout(side, layout, keep = true) {
+  if (keep) remember(side)
   side.layout = layout
   side.el.querySelector('.name').value = layout.name ?? ''
+  showSize(side)
   changed(side)
+}
+
+const STEPS = 60
+let lastSide = null
+
+// Call before a change, so that Undo can bring back what was there.
+function remember(side, layout = clone(side.layout)) {
+  side.past.push(layout)
+  if (side.past.length > STEPS) side.past.shift()
+  side.future = []
+  lastSide = side
+}
+
+function travel(side, from, to) {
+  if (side.sim || side.drawing || !from.length) return
+  to.push(clone(side.layout))
+  lastSide = side
+  setLayout(side, from.pop(), false)
+}
+const undo = (side) => travel(side, side.past, side.future)
+const redo = (side) => travel(side, side.future, side.past)
+
+const metres = (cells) => String(cells * CELL)
+function showSize(side) {
+  side.el.querySelector('.width').value = metres(side.layout.w)
+  side.el.querySelector('.height').value = metres(side.layout.h)
+}
+const cellsOf = (input) => Math.min(MAX_SIDE, Math.max(4, Math.round((Number(input.value) || 0) / CELL)))
+
+function empty(w, h, name) {
+  const l = blank(w, h, name)
+  border(l)
+  return l
+}
+
+// A picture of a real floor plan under the grid, to draw over. It stays in this page: links, files and clips leave it out.
+function trace(side, file) {
+  const img = side.el.querySelector('.trace')
+  untrace(side)
+  const url = URL.createObjectURL(file)
+  img.onload = () => {
+    const w = cellsOf(side.el.querySelector('.width'))
+    const h = Math.min(MAX_SIDE, Math.max(4, Math.round((w * img.naturalHeight) / img.naturalWidth)))
+    img.hidden = false
+    side.tracing = url
+    setLayout(side, empty(w, h, file.name.replace(/\.[^.]+$/, '')))
+    side.el.querySelector('.status').textContent = T().traceHint(metres(w), metres(h))
+  }
+  img.onerror = () => { URL.revokeObjectURL(url); side.el.querySelector('.status').textContent = T().pictureBad }
+  img.src = url
+}
+
+function untrace(side) {
+  if (!side.tracing) return
+  URL.revokeObjectURL(side.tracing)
+  side.tracing = null
+  side.el.querySelector('.trace').hidden = true
 }
 
 function cellAt(side, e) {
@@ -108,13 +168,14 @@ function cellAt(side, e) {
 
 function buildSide(i, layout) {
   const el = $('side').content.firstElementChild.cloneNode(true)
-  const side = { i, el, layout, sim: null, canvas: el.querySelector('canvas'), tool: WALL, size: 4, drawing: null }
+  const side = { i, el, layout, sim: null, canvas: el.querySelector('canvas'), tool: WALL, size: 4, shape: 'free', drawing: null, past: [], future: [], tracing: null }
   el.querySelector('.letter').textContent = LETTERS[i]
   el.querySelector('.name').value = layout.name ?? ''
   el.querySelector('.name').oninput = (e) => { side.layout.name = e.target.value; writeHash() }
   const sel = el.querySelector('.preset')
   sel.onchange = () => {
     if (!sel.value) return
+    untrace(side)
     setLayout(side, PRESETS[sel.value].make())
     sel.value = ''
   }
@@ -122,12 +183,29 @@ function buildSide(i, layout) {
   el.querySelector('.size').onchange = (e) => { side.size = Number(e.target.value) }
   el.querySelector('.copy').onclick = () => {
     const other = state.sides[1 - i]
+    untrace(other)
     setLayout(other, clone(side.layout))
   }
   el.querySelector('.clear').onclick = () => {
-    const l = blank(side.layout.w, side.layout.h, side.layout.name)
-    border(l)
-    setLayout(side, l)
+    setLayout(side, empty(side.layout.w, side.layout.h, side.layout.name))
+  }
+  showSize(side)
+  el.querySelector('.new').onclick = () => {
+    untrace(side)
+    setLayout(side, empty(cellsOf(el.querySelector('.width')), cellsOf(el.querySelector('.height')), ''))
+  }
+  el.querySelector('.undo').onclick = () => undo(side)
+  el.querySelector('.redo').onclick = () => redo(side)
+  el.querySelector('.shape').onchange = (e) => { side.shape = e.target.value }
+  const picture = el.querySelector('.picture')
+  el.querySelector('.tracer').onclick = () => {
+    if (!side.tracing) return picture.click()
+    untrace(side)
+    showButtons()
+  }
+  picture.onchange = () => {
+    if (picture.files?.[0]) trace(side, picture.files[0])
+    picture.value = ''
   }
   el.querySelector('.save').onclick = () => download(new Blob([toText(side.layout)], { type: 'text/plain' }), `${(side.layout.name || 'venue-' + LETTERS[i]).replace(/[^\w\u4e00-\u9fff-]+/g, '-')}.txt`)
   const file = el.querySelector('.file')
@@ -137,6 +215,7 @@ function buildSide(i, layout) {
     if (!f) return
     try {
       const l = parse(await f.text())
+      untrace(side)
       if (!l.name) l.name = f.name.replace(/\.[^.]+$/, '')
       setLayout(side, l)
     } catch (err) {
@@ -148,16 +227,29 @@ function buildSide(i, layout) {
   c.addEventListener('pointerdown', (e) => {
     if (side.sim) { side.el.querySelector('.status').textContent = T().lockedHint; return }
     side.drawing = cellAt(side, e)
+    side.first = side.drawing
+    side.before = clone(side.layout)
     paintAt(side, side.drawing, side.drawing)
     c.setPointerCapture?.(e.pointerId)
   })
   c.addEventListener('pointermove', (e) => {
     if (!side.drawing) return
     const p = cellAt(side, e)
+    if (side.shape !== 'free' && side.tool !== EXIT) {
+      // A line or a box follows the pointer until it is let go, so start again from what was there.
+      side.layout.cells.set(side.before.cells)
+      side.drawing = side.first
+    }
     paintAt(side, side.drawing, p)
     side.drawing = p
   })
-  const end = () => { if (side.drawing) { side.drawing = null; writeHash() } }
+  const end = () => {
+    if (!side.drawing) return
+    side.drawing = null
+    remember(side, side.before)
+    writeHash()
+    showButtons()
+  }
   c.addEventListener('pointerup', end)
   c.addEventListener('pointercancel', end)
   $('sides').append(el)
@@ -184,7 +276,13 @@ function paintAt(side, [x0, y0], [x1, y1]) {
         if (cx >= 0 && cy >= 0 && cx < l.w && cy < l.h) l.cells[cy * l.w + cx] = EXIT
       }
     }
-  } else line(l, x0, y0, x1, y1, side.tool, side.size)
+  } else if (side.shape === 'box') {
+    if (side.tool === WALL) outline(l, x0, y0, x1, y1, side.tool, side.size)
+    else rect(l, x0, y0, x1, y1, side.tool)
+  } else {
+    if (side.shape === 'line') [x1, y1] = straighten(x0, y0, x1, y1)
+    line(l, x0, y0, x1, y1, side.tool, side.size)
+  }
   draw(side)
 }
 
@@ -253,7 +351,13 @@ function showButtons() {
   $('clip').title = state.recorder ? t.recorded(state.recorder.frames) : t.clipNone
   for (const b of document.querySelectorAll('[data-speed]')) b.setAttribute('aria-pressed', String(Number(b.dataset.speed) === state.speed))
   for (const b of document.querySelectorAll('[data-view]')) { b.setAttribute('aria-pressed', String(b.dataset.view === state.view)); b.disabled = !any }
-  for (const s of state.sides) s.canvas.classList.toggle('editing', !s.sim)
+  for (const s of state.sides) {
+    s.canvas.classList.toggle('editing', !s.sim)
+    s.canvas.classList.toggle('over', !!s.tracing && !s.sim)
+    s.el.querySelector('.undo').disabled = !!s.sim || !s.past.length
+    s.el.querySelector('.redo').disabled = !!s.sim || !s.future.length
+    s.el.querySelector('.tracer').textContent = s.tracing ? t.untrace : t.trace
+  }
 }
 
 function showAll() {
@@ -295,6 +399,14 @@ function showText() {
     el.querySelector('.t-crowd').textContent = t.crowd
     el.querySelector('.t-floor').textContent = t.floor
     el.querySelector('.sizeLabel').textContent = t.size
+    for (const k of ['free', 'line', 'box']) el.querySelector(`.shape [value=${k}]`).textContent = t[k]
+    el.querySelector('.shapeLabel').textContent = t.shape
+    el.querySelector('.undo').textContent = t.undo
+    el.querySelector('.redo').textContent = t.redo
+    el.querySelector('.sizesLabel').textContent = t.sizes
+    el.querySelector('.width').setAttribute('aria-label', t.width)
+    el.querySelector('.height').setAttribute('aria-label', t.height)
+    el.querySelector('.new').textContent = t.fresh
     el.querySelector('.copy').textContent = t.copyTo(LETTERS[1 - side.i])
     el.querySelector('.clear').textContent = t.clear
     el.querySelector('.save').textContent = t.save
@@ -380,6 +492,13 @@ function init() {
     catch { b.textContent = T().selected; prompt?.('', location.href) }
     setTimeout(() => { b.textContent = T().link }, 1500)
   }
+  document.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName ?? '')) return
+    const key = e.key.toLowerCase()
+    if (key !== 'z' && key !== 'y') return
+    e.preventDefault()
+    if (lastSide) (key === 'y' || e.shiftKey ? redo : undo)(lastSide)
+  })
   $('lang').onclick = () => { lang = lang === 'zh' ? 'en' : 'zh'; memory.set('lang', lang); showText() }
   writeHash()
   showText()

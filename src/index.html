@@ -43,7 +43,13 @@
   #legend .lab { margin-right: 10px; }
   footer { color: var(--quiet); font-size: 13px; padding: 14px 16px 30px; }
   .hint { color: var(--quiet); font-size: 13px; margin: 0 0 4px; }
-  .file { display: none; }
+  .file, .picture { display: none; }
+  .tools input[type=number] { width: 76px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 5px; }
+  .paper { position: relative; }
+  .trace { position: absolute; inset: 1px; width: calc(100% - 2px); height: calc(100% - 2px); object-fit: fill; }
+  .trace[hidden] { display: none; }
+  .paper canvas { position: relative; }
+  canvas.over { opacity: 0.55; background: transparent; }
 </style>
 </head>
 <body>
@@ -84,10 +90,16 @@
         <button data-tool="1" class="t-wall"></button><button data-tool="2" class="t-door"></button><button data-tool="3" class="t-crowd"></button><button data-tool="0" class="t-floor"></button>
       </span>
       <label><span class="sizeLabel"></span> <select class="size"><option value="1">0.25 m</option><option value="2">0.5 m</option><option value="4" selected>1 m</option><option value="8">2 m</option><option value="16">4 m</option></select></label>
+      <label><span class="shapeLabel"></span> <select class="shape"><option value="free"></option><option value="line"></option><option value="box"></option></select></label>
+      <span class="group"><button class="undo"></button><button class="redo"></button></span>
+    </div>
+    <div class="tools">
+      <span class="group"><span class="sizesLabel"></span> <input class="width" type="number" min="1" max="200" step="0.25"> × <input class="height" type="number" min="1" max="200" step="0.25"> m <button class="new"></button></span>
+      <button class="tracer"></button><input class="picture" type="file" accept="image/*">
       <button class="copy"></button><button class="clear"></button><button class="save"></button><button class="open"></button><input class="file" type="file" accept=".txt,text/plain">
     </div>
     <p class="hint"></p>
-    <canvas></canvas>
+    <div class="paper"><img class="trace" alt="" hidden><canvas></canvas></div>
     <p class="status" aria-live="polite"></p>
     <div class="summary"></div>
   </section>
